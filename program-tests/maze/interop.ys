@@ -1,0 +1,23 @@
+!YS-v0
+
+ns: interop
+
+calls =: io/writer(System/getenv('INTEROP_CALLS'))
+replies =: io/reader(System/getenv('INTEROP_REPLIES'))
+
+# YS can't call a method of a Java object, so the body is Clojure.
+# It writes and reads the pipes through print and read-line.
+defn exec(name line *args):
+  !clj |
+    (let [reply (binding [*out* calls
+                          *in* replies]
+                  (println (str/join "\t" (concat [name line] args)))
+                  (flush)
+                  (read-line))
+          [status value] (str/split (or reply "") #"\t" 2)]
+      (case status
+        "ok" (or value "")
+        "done" (System/exit 0)
+        (System/exit 1)))
+
+exec 'program_started': 0
