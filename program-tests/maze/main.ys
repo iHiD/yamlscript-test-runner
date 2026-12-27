@@ -1,0 +1,10 @@
+!YS-v0
+
+load: 'maze.ys'
+
+move:
+if can-move?():
+  turn-left:
+  turn-right:
+say: 'finished'
+exit: 3

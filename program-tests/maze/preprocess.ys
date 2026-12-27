@@ -1,0 +1,84 @@
+!YS-v0
+
+# Writes a copy of main.ys in which each call to one of a world's functions
+# carries its line: "move" on line 7 becomes "move-at-7".
+# It also writes a copy of each world's file, with a line at the end for each
+# name it used, such as "move-at-7 =: partial(move-at 7)".
+# Every line of main.ys keeps its number.
+#
+# Usage, in the folder that holds main.ys: ys preprocess.ys <output folder>
+
+# One piece of a line: an escaped character, a string, a comment, a keyword or
+# name, or any other single character.
+token =: !clj |
+  #"\\+.|\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'|(?<!\S)#.*|:?[\w?!./-]+|."
+
+block-scalar =: !clj |
+  #"(?:^|\s)[|>][-+0-9]*\s*(?:#.*)?$"
+
+definition =: !clj |
+  #"(?m)^\s*(?:defn\s+([^\s(]+)|([^\s(]+)\s+=:)"
+
+loaded =: !clj |
+  #"(?m)^load:\s*['\"]([^'\"]+)['\"]"
+
+# at-name('can-move?' '-at') is 'can-move-at?'.
+defn at-name(name suffix):
+  if str/ends-with?(name '?'):
+    str: subs(name 0 name.count().dec()) suffix '?'
+    str: name suffix
+
+defn defined(text):
+  set: remove(nil? mapcat(rest re-seq(definition text)))
+
+defn with-twins(text):
+  names =: defined(text)
+  set: filter(\(contains?(names at-name(_ '-at'))) names)
+
+defn indent(line):
+  count: re-find(/^ */ line)
+
+# Says whether a line is the text of a block scalar, which is not code.
+defn in-block?(block line):
+  start =: deref(block)
+  inside =: start && (str/blank?(line) || (indent(line) > start))
+  when-not inside:
+    reset!: block when(re-find(block-scalar line) indent(line))
+  =>: inside
+
+defn rewrite-line(line number names used):
+  str/replace line token:
+    fn(found):
+      if contains?(names found):
+        do:
+          swap!: used conj [found number]
+          at-name: found "-at-$number"
+        else: found
+
+defn rewrite(text names used):
+  block =: atom(nil)
+  str/join "\n":
+    map-indexed _ str/split(text /\n/ -1):
+      fn(index line):
+        if in-block?(block line):
+          =>: line
+          rewrite-line: line index.inc() names used
+
+defn twin(name line):
+  "$at-name(name \"-at-$line\") =: partial($at-name(name '-at') $line)\n"
+
+defn main(out):
+  text =: slurp('main.ys')
+  own =: defined(text)
+  libraries =: filter(fs/exists? map(second re-seq(loaded text)))
+  names =:
+    zipmap libraries:
+      map \(set/difference(with-twins(slurp(_)) own)): libraries
+  used =: atom(set([]))
+  rewritten =: rewrite(text apply(set/union vals(names)) used)
+  spit "$out/main.ys": rewritten
+  each [library its-names] names:
+    twins =:
+      map \(apply(twin _)):
+        filter \(contains?(its-names first(_))): sort(@used)
+    spit "$out/$library": str(slurp(library) "\n" str/join(twins))

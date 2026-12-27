@@ -1,0 +1,52 @@
+!YS-v0
+
+# Load this file to call the world's functions.
+# Each function has a twin with "-at" in its name that takes the line of the call.
+# The build writes a twin in place of each call in your code, so every call carries its line.
+
+load: 'interop.ys'
+
+defn move-at(line):
+  interop/exec('move' line)
+  nil
+
+# Moves the character one cell forward.
+defn move():
+  move-at(0)
+
+defn turn-left-at(line):
+  interop/exec('turn_left' line)
+  nil
+
+# Turns the character 90 degrees to its left.
+defn turn-left():
+  turn-left-at(0)
+
+defn turn-right-at(line):
+  interop/exec('turn_right' line)
+  nil
+
+# Turns the character 90 degrees to its right.
+defn turn-right():
+  turn-right-at(0)
+
+defn can-move-at?(line):
+  interop/exec('can_move' line) == 'true'
+
+# Says whether the cell ahead of the character is free.
+defn can-move?():
+  can-move-at?(0)
+
+defn can-turn-left-at?(line):
+  interop/exec('can_turn_left' line) == 'true'
+
+# Says whether the cell to the character's left is free.
+defn can-turn-left?():
+  can-turn-left-at?(0)
+
+defn can-turn-right-at?(line):
+  interop/exec('can_turn_right' line) == 'true'
+
+# Says whether the cell to the character's right is free.
+defn can-turn-right?():
+  can-turn-right-at?(0)

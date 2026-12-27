@@ -77,6 +77,20 @@ You should run the `make test` command and ensure it finishes cleanly before
 pushing commits.
 
 
+## Run a program
+
+`bin/build-program.sh <program-dir>` compiles `main.ys` in that directory once, with `ys --compile`, which runs none of it, and leaves the files to run in `<program-dir>/.build`.
+A program that compiles prints nothing.
+A program with a compile error prints the compiler's own message, and the script exits with the compiler's exit code.
+`bin/run-program.sh <program-dir>` runs `.build/main.ys` once, from that directory.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
+The program's output, error output and exit code are its own.
+
+If the directory holds a `preprocess.ys`, the build script runs it with `.build` as its argument, so a caller's library can add the line number to each call in the copy of the program in `.build`.
+If the rewritten program doesn't compile, the build keeps the program as the student wrote it.
+
+`bin/run-program-tests.sh` tests both scripts with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
+
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
 [golden]: https://ro-che.info/articles/2017-12-04-golden-tests
 [exercism]: https://exercism.io
