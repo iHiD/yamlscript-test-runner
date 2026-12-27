@@ -86,6 +86,8 @@ A program with a compile error prints the compiler's own message, and the script
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are its own.
 
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+
 If the directory holds a `preprocess.ys`, the build script runs it with `.build` as its argument, so a caller's library can add the line number to each call in the copy of the program in `.build`.
 If the rewritten program doesn't compile, the build keeps the program as the student wrote it.
 
