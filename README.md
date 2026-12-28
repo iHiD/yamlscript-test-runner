@@ -86,10 +86,35 @@ A program with a compile error prints the compiler's own message, and the script
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.executed_lines`, separated by tabs.
 
 If the directory holds a `preprocess.ys`, the build script runs it with `.build` as its argument, so a caller's library can add the line number to each call in the copy of the program in `.build`.
 If the rewritten program doesn't compile, the build keeps the program as the student wrote it.
+
+`ys` compiles YS to Clojure and keeps none of the YAML's lines.
+So after the copy in `.build` is ready, the build runs `bin/layout.clj`, which writes `.build/main.clj`: the program's Clojure with each statement on its own line of `main.ys`.
+To find each statement's form, it puts a marker above each line that starts a statement and compiles the file.
+It keeps the marker if the Clojure puts it in a body and the program is otherwise the same.
+A marker that fails is tried again as `do:` around the statement, which gives the branches of an `if` their own lines.
+`bin/run-program.sh` runs `.build/main.clj` with `ys -C` when it exists, and `.build/main.ys` when it doesn't.
+
+`bin/layout.clj` takes passes, which rewrite the forms and add definitions on line 1, where `main.ys` has `!YS-v0`.
+`bin/lines.clj` is the pass for `programs.executed_lines`, with `bin/lines-runtime.clj` and `bin/events.clj` as its definitions:
+
+- Before each statement with a line, the program sends `@line_started`.
+- After a `def` or a `let` binding, it sends `@variable_changed` with the name and the value.
+  An assignment with `=:` compiles to one of these.
+- A function sends its parameters with its own line when it is called.
+- On each turn of `each`, `loop`, `dotimes`, `doseq` or `for`, it sends each value the loop binds that has changed, with the loop's line.
+- A statement that changes an atom with `swap!` or `reset!` sends the atom, as `atom(1)`.
+- Values are shown as Clojure prints them, with maps as `{"a" 1}`, the first 20 items of a collection, and functions as `<function>`.
+  A lazy sequence that hasn't run yet shows as `(...)`, so showing it runs none of the program.
+- After 10,000 lines it sends `@lines_stopped` and no more line or variable events.
+
+The events go on the calls pipe, flushed after each one, so they stay in order with the world's calls.
+The library's `load:` line gets no marker, so the first line event comes after the library has connected.
+Lines are per statement, so an expression on a continuation line reports the statement's line, and the branches of a `cond` report the `cond`'s line.
+If the program can't be laid out, the run sends `@launched` without `programs.executed_lines`.
 
 `bin/run-program-tests.sh` tests both scripts with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
