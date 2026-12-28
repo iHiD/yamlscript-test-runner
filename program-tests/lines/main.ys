@@ -1,0 +1,15 @@
+!YS-v0
+
+defn double(n):
+  twice =: n * 2
+  =>: twice
+
+total =: 0
+x =: double(3)
+each i (1 .. 2):
+  say: i
+if x > 5:
+  say: 'big'
+  say: 'small'
+counter =: atom(0)
+swap! counter: inc

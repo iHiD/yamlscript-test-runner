@@ -1,0 +1,7 @@
+!YS-v0
+
+n =: atom(0)
+dotimes [_ 6000]:
+  swap! n: inc
+  =>: nil
+say: deref(n)

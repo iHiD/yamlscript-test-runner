@@ -11,6 +11,9 @@
 # Nothing if the program compiles.
 # Otherwise the compiler's errors on the error output, and its exit code.
 # The files to run are left in .build inside the folder.
+# If the program can be laid out with its lines, .build/main.clj is the copy
+# that bin/run-program.sh runs, and it sends a line event before each
+# statement.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -21,8 +24,10 @@ if [[ -z $1 ]]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
 fi
+
+bin=$(cd "$(dirname "$0")" && pwd)
 
 cd "$1" || exit 1
 
@@ -43,9 +48,18 @@ cp ./*.ys .build/
 # ys takes a relative path that starts with a dot for an expression, so the
 # path is absolute.
 if [[ -f preprocess.ys ]] &&
-    ys-0 preprocess.ys .build > /dev/null 2>&1 &&
-    ys-0 --compile "$PWD/.build/main.ys" > /dev/null 2>&1; then
-    exit 0
+    ! { ys-0 preprocess.ys .build > /dev/null 2>&1 &&
+        ys-0 --compile "$PWD/.build/main.ys" > /dev/null 2>&1; }; then
+    cp ./*.ys .build/
 fi
 
-cp ./*.ys .build/
+# ys compiles YS to Clojure with none of the YAML's lines, so bin/layout.clj
+# writes the Clojure with each statement on its line of main.ys, and its
+# passes add the calls that send events.
+# If the program can't be laid out, it runs as before, with no line events.
+if [[ -f .build/main.clj ]]; then
+    rm .build/main.clj
+fi
+ys-0 -C "$bin/layout.clj" "$bin" "$PWD/.build/main.ys" "$PWD/.build/main.clj" \
+    lines > /dev/null 2>&1
+exit 0
