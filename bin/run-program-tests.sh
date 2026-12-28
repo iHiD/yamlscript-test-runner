@@ -46,7 +46,9 @@ check() {
         bin/run-program.sh "$program_dir" > "$work_dir/output" 2>&1 &
     pid=$!
 
-    exec 3< "$work_dir/calls" 4> "$work_dir/replies"
+    # Opening the replies pipe for reading as well means the open doesn't wait
+    # for the program, which never opens it if it makes no calls.
+    exec 3< "$work_dir/calls" 4<> "$work_dir/replies"
     while IFS= read -r line <&3; do
         echo "$line" >> "$work_dir/received"
         case "$line" in @*) continue ;; esac
@@ -68,20 +70,26 @@ output=$(bin/build-program.sh "$maze" 2>&1)
 report "a program that compiles builds with no output" "0: " "$?: $output"
 
 check "calls carry their lines and replies reach the program" "$maze" \
-    '@launched\tprograms.stdout\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7' "finished" 3 \
+    '@launched\tprograms.stdout\tprograms.stdout_per_line\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7\n@stdout_written\t9\tfinished\\n' "finished" 3 \
     'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" "$maze" \
-    '@launched\tprograms.stdout\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_right\t8' "finished" 3 \
+    '@launched\tprograms.stdout\tprograms.stdout_per_line\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_right\t8\n@stdout_written\t9\tfinished\\n' "finished" 3 \
     'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" "$maze" \
-    '@launched\tprograms.stdout\nprogram_started\t0\nmove\t5' "" 1 \
+    '@launched\tprograms.stdout\tprograms.stdout_per_line\nprogram_started\t0\nmove\t5' "" 1 \
     'ok' 'error\tYou walked into a wall'
 
 check "a done reply stops the program with exit code 0" "$maze" \
-    '@launched\tprograms.stdout\nprogram_started\t0\nmove\t5' "" 0 \
+    '@launched\tprograms.stdout\tprograms.stdout_per_line\nprogram_started\t0\nmove\t5' "" 0 \
     'ok' 'done'
+
+printing=$(copy_of stdout)
+bin/build-program.sh "$printing" > /dev/null 2>&1
+check "each print is sent with its line" "$printing" \
+    '@launched\tprograms.stdout\tprograms.stdout_per_line\n@stdout_written\t4\tHello, Ann\\n\n@stdout_written\t7\ta\n@stdout_written\t8\tb\n@stdout_written\t10\t1\\n\n@stdout_written\t10\t2\\n' \
+    "$(printf 'Hello, Ann\nab1\n2')" 0
 
 broken=$(copy_of compile-error)
 output=$(bin/build-program.sh "$broken" 2>&1)

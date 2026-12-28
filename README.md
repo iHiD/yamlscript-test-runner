@@ -86,10 +86,31 @@ A program with a compile error prints the compiler's own message, and the script
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
 
 If the directory holds a `preprocess.ys`, the build script runs it with `.build` as its argument, so a caller's library can add the line number to each call in the copy of the program in `.build`.
 If the rewritten program doesn't compile, the build keeps the program as the student wrote it.
+
+`ys` compiles YS to Clojure and keeps none of the YAML's lines.
+So after the copy in `.build` is ready, the build runs `bin/layout.clj`, which writes `.build/main.clj`: the program's Clojure with each statement on its own line of `main.ys`.
+To find each statement's form, it puts a marker above each line that starts a statement and compiles the file.
+It keeps the marker if the Clojure puts it in a body and the program is otherwise the same.
+A marker that fails is tried again as `do:` around the statement, which gives the branches of an `if` their own lines.
+`bin/run-program.sh` runs `.build/main.clj` with `ys -C` when it exists, and `.build/main.ys` when it doesn't.
+
+`bin/layout.clj` takes passes, which rewrite the forms and add definitions on line 1, where `main.ys` has `!YS-v0`.
+`bin/prints.clj` is the pass for `programs.stdout_per_line`, with `bin/prints-runtime.clj` and `bin/events.clj` as its definitions:
+
+- Each call to `say`, `print`, `out` or `pp` becomes a call to `worlds-print` with the line of its statement.
+  A print function passed as a value, as in `run! say: xs`, becomes one that knows its line.
+- `worlds-print` sends the text as `@stdout_written` on the calls pipe, flushed, and then prints it.
+  `ys` compiles these four functions into its binary, and they ignore the `*out*` that the program can bind.
+  So `worlds-print` builds the same text with Clojure's `println`, and prints it with `ys`'s own `out`.
+- A value too long for `pp` to show on one line goes to `pp` as before, with no event.
+- If `main.ys` defines one of these names, or uses it as a parameter or a local, that name is left alone.
+
+Lines are per statement, so a print in a `cond`'s branch has the `cond`'s line.
+The engine removes the text that an event has already sent from the program's plain output.
 
 `bin/run-program-tests.sh` tests both scripts with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
