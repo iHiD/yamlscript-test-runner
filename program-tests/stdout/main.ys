@@ -1,0 +1,10 @@
+!YS-v0
+
+defn greet(name):
+  say: "Hello, $name"
+
+greet: 'Ann'
+print: 'a'
+out: 'b'
+each x (1 .. 2):
+  say: x
