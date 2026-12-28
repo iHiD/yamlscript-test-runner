@@ -9,8 +9,11 @@
 
 # Output:
 # Nothing if the program compiles.
-# Otherwise the compiler's errors on the error output, and its exit code.
+# Otherwise the compiler's errors on the error output, and its exit code, and
+# the error as @error_raised on the calls pipe.
 # The files to run are left in .build inside the folder.
+# If the program can be laid out with its lines, .build/main.clj is the copy
+# that bin/run-program.sh runs, so its errors name the lines of main.ys.
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -21,8 +24,11 @@ if [[ -z $1 ]]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\tprograms.stdout\tprograms.structured_errors\n' > "${INTEROP_CALLS}"
 fi
+
+bin=$(cd "$(dirname "$0")" && pwd)
+calls=${INTEROP_CALLS:-}
 
 cd "$1" || exit 1
 
@@ -31,7 +37,19 @@ unset INTEROP_CALLS INTEROP_REPLIES
 
 # Compile the program as the student wrote it, so an error shows the student's
 # own text.
-ys-0 --compile main.ys > /dev/null || exit
+# bin/compile-errors.clj reads the compiler's message and sends the error.
+errors=$(mktemp)
+ys-0 --compile main.ys > /dev/null 2> "$errors"
+status=$?
+if [[ $status -ne 0 ]]; then
+    cat "$errors" >&2
+    if [[ -n $calls ]]; then
+        INTEROP_CALLS=$calls ys-0 -C "$bin/compile-errors.clj" main.ys "$errors"
+    fi
+    rm "$errors"
+    exit "$status"
+fi
+rm "$errors"
 
 mkdir -p .build
 cp ./*.ys .build/
@@ -43,9 +61,19 @@ cp ./*.ys .build/
 # ys takes a relative path that starts with a dot for an expression, so the
 # path is absolute.
 if [[ -f preprocess.ys ]] &&
-    ys-0 preprocess.ys .build > /dev/null 2>&1 &&
-    ys-0 --compile "$PWD/.build/main.ys" > /dev/null 2>&1; then
-    exit 0
+    ! { ys-0 preprocess.ys .build > /dev/null 2>&1 &&
+        ys-0 --compile "$PWD/.build/main.ys" > /dev/null 2>&1; }; then
+    cp ./*.ys .build/
 fi
 
-cp ./*.ys .build/
+# ys compiles YS to Clojure with none of the YAML's lines, so bin/layout.clj
+# writes the Clojure with each statement on its line of main.ys, and its
+# passes add the calls that send events.
+# If the program can't be laid out, it runs as before, and its run-time errors
+# have no line.
+if [[ -f .build/main.clj ]]; then
+    rm .build/main.clj
+fi
+ys-0 -C "$bin/layout.clj" "$bin" "$PWD/.build/main.ys" "$PWD/.build/main.clj" \
+    > /dev/null 2>&1
+exit 0

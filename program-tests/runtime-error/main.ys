@@ -1,0 +1,6 @@
+!YS-v0
+
+defn half(n):
+  =>: n / 0
+
+x =: half(4)

@@ -1,0 +1,4 @@
+!YS-v0
+
+x =: 1
+say: missing-name(x)

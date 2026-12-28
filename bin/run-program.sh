@@ -23,11 +23,13 @@ if [[ -z $1 ]]; then
     exit 1
 fi
 
+bin=$(cd "$(dirname "$0")" && pwd)
+
 # The program inherits this open end of the calls pipe, so a caller that reads
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    printf '@launched\tprograms.stdout\tprograms.structured_errors\n' >&9
 fi
 
 cd "$1" || exit 1
@@ -38,5 +40,15 @@ if [[ ! -f .build/main.ys ]]; then
 fi
 
 # ys takes a relative path that starts with a dot for an expression, so the
-# path is absolute.
+# paths are absolute.
+# bin/build-program.sh leaves .build/main.clj if it could lay the program out
+# with its lines. Run with -S, ys prints the call stack of an error, with
+# those lines, and bin/errors.pl turns it into events and prints the error as
+# plain ys would.
+if [[ -f .build/main.clj ]]; then
+    exec 3>&1
+    ys-0 -S -C "$PWD/.build/main.clj" 2>&1 1>&3 3>&- |
+        "$bin/errors.pl" "$PWD/.build/main.clj"
+    exit "${PIPESTATUS[0]}"
+fi
 exec ys-0 "$PWD/.build/main.ys"
