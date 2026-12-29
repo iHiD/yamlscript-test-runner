@@ -86,7 +86,7 @@ A program with a compile error prints the compiler's own message, and the script
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout`, `programs.executed_lines`, `programs.structured_errors` and `programs.stdout_per_line`, separated by tabs.
 
 If the directory holds a `preprocess.ys`, the build script runs it with `.build` as its argument, so a caller's library can add the line number to each call in the copy of the program in `.build`.
 If the rewritten program doesn't compile, the build keeps the program as the student wrote it.
@@ -114,7 +114,38 @@ A marker that fails is tried again as `do:` around the statement, which gives th
 The events go on the calls pipe, flushed after each one, so they stay in order with the world's calls.
 The library's `load:` line gets no marker, so the first line event comes after the library has connected.
 Lines are per statement, so an expression on a continuation line reports the statement's line, and the branches of a `cond` report the `cond`'s line.
-If the program can't be laid out, the run sends `@launched` without `programs.executed_lines`.
+If the program can't be laid out, the run sends `@launched` without `programs.executed_lines` and `programs.stdout_per_line`.
+
+`bin/prints.clj` is the pass for `programs.stdout_per_line`, with `bin/prints-runtime.clj` and `bin/events.clj` as its definitions:
+
+- Each call to `say`, `print`, `out` or `pp` becomes a call to `worlds-print` with the line of its statement.
+  A print function passed as a value, as in `run! say: xs`, becomes one that knows its line.
+- `worlds-print` sends the text as `@stdout_written` on the calls pipe, flushed, and then prints it.
+  `ys` compiles these four functions into its binary, and they ignore the `*out*` that the program can bind.
+  So `worlds-print` builds the same text with Clojure's `println`, and prints it with `ys`'s own `out`.
+- A value too long for `pp` to show on one line goes to `pp` as before, with no event.
+- If `main.ys` defines one of these names, or uses it as a parameter or a local, that name is left alone.
+
+A print in a `cond`'s branch has the `cond`'s line.
+The engine removes the text that an event has already sent from the program's plain output.
+
+The runner sends the program's errors as `@error_raised` on the calls pipe, for `programs.structured_errors`:
+
+- If `main.ys` doesn't compile, the build prints the compiler's message as before, and `bin/compile-errors.clj` sends it.
+  A YAML error has the kind `syntax`, with the line and column the message names.
+  After "while parsing", that is the second place the message names, and otherwise the first.
+- An error from the YS compiler, such as "Invalid 'if' form", names no line.
+  It has the kind `compile`, and its line is that of the first top-level statement that gives the same error when `main.ys` is compiled up to its end.
+- The run starts `ys` with `-S`, which prints the call stack of an error, with the lines of `main.clj`, which are the lines of `main.ys`.
+  `bin/errors.pl` reads it and sends the error with the kind `runtime`, then an `@error_frame_added` for each function of `main.ys` that was running, innermost first, ending with the top level.
+  It keeps the 50 innermost frames.
+  It prints the error as plain `ys` does, as `Error: Divide by zero`.
+- An unknown name, as in `Could not resolve symbol: bar`, is found when its statement runs, and is sent with the kind `compile` and no frames.
+
+The error's type is left empty, because `ys` names only its own wrapper of the error.
+The arm64 Linux build of `ys` 0.1.96 prints the Java exception in place of the call stack, as `Error: java.lang.ArithmeticException: Divide by zero`.
+In an arm64 image, the error is then sent with the exception's class as its type, and no line or frames.
+If the program can't be laid out, it runs as before, and its run-time errors are printed with no line and not sent.
 
 `bin/run-program-tests.sh` tests both scripts with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
